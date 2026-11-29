@@ -1074,3 +1074,24 @@ async def test_state_exposes_empty_brightness_curve(
     attributes = hass.states.get("light.test").attributes
 
     assert attributes["controlled_lights"] == {"light.test1": {"brightness": {}}}
+
+
+async def test_state_attribute_changes_do_not_reach_the_light(
+    hass: HomeAssistant, create_lightener
+):
+    """Ensure editing the attribute read from the state leaves the light's curves alone."""
+
+    lightener: LightenerLight = await create_lightener(
+        config={
+            "friendly_name": "Test",
+            "entities": {"light.test1": {"33": "1"}},
+        }
+    )
+
+    exposed_curves = hass.states.get("light.test").attributes["controlled_lights"]
+    exposed_curves["light.test1"]["brightness"]["99"] = "5"
+    exposed_curves["light.test2"] = {"brightness": {}}
+
+    assert lightener.extra_state_attributes["controlled_lights"] == {
+        "light.test1": {"brightness": {"33": "1"}}
+    }

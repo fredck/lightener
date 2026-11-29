@@ -152,7 +152,10 @@ class LightenerLight(LightGroup):
 
         return {
             **(super().extra_state_attributes or {}),
-            "controlled_lights": self._brightness_curves_by_entity_id,
+            "controlled_lights": {
+                entity_id: {"brightness": dict(curve["brightness"])}
+                for entity_id, curve in self._brightness_curves_by_entity_id.items()
+            },
         }
 
     @property
