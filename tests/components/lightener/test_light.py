@@ -1031,3 +1031,67 @@ async def test_lightener_issue_97(hass: HomeAssistant, create_lightener):
     assert hass.states.get("light.test_onoff").state == "on"
 
     assert hass.states.get("light.test1").attributes["brightness"] == 255
+
+
+async def test_state_exposes_brightness_curves_and_keeps_group_attributes(
+    hass: HomeAssistant,
+):
+    """Ensure the state attributes list every curve next to the group attributes."""
+
+    lightener = LightenerLight(
+        hass,
+        {
+            "friendly_name": "Test",
+            "entities": {
+                "light.test1": {"brightness": {"33": "1", "100": "30"}},
+                "light.test2": {"brightness": {"50": "100"}},
+            },
+        },
+        unique_id=str(uuid4()),
+    )
+
+    assert lightener.extra_state_attributes == {
+        "entity_id": ["light.test1", "light.test2"],
+        "controlled_lights": {
+            "light.test1": {"brightness": {"33": "1", "100": "30"}},
+            "light.test2": {"brightness": {"50": "100"}},
+        },
+    }
+
+
+async def test_state_exposes_empty_brightness_curve(
+    hass: HomeAssistant, create_lightener
+):
+    """Ensure a light with no curve is exposed with an empty curve."""
+
+    await create_lightener(
+        config={
+            "friendly_name": "Test",
+            "entities": {"light.test1": {}},
+        }
+    )
+
+    attributes = hass.states.get("light.test").attributes
+
+    assert attributes["controlled_lights"] == {"light.test1": {"brightness": {}}}
+
+
+async def test_state_attribute_changes_do_not_reach_the_light(
+    hass: HomeAssistant, create_lightener
+):
+    """Ensure editing the attribute read from the state leaves the light's curves alone."""
+
+    lightener: LightenerLight = await create_lightener(
+        config={
+            "friendly_name": "Test",
+            "entities": {"light.test1": {"33": "1"}},
+        }
+    )
+
+    exposed_curves = hass.states.get("light.test").attributes["controlled_lights"]
+    exposed_curves["light.test1"]["brightness"]["99"] = "5"
+    exposed_curves["light.test2"] = {"brightness": {}}
+
+    assert lightener.extra_state_attributes["controlled_lights"] == {
+        "light.test1": {"brightness": {"33": "1"}}
+    }

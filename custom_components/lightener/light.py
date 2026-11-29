@@ -111,10 +111,14 @@ class LightenerLight(LightGroup):
         ## Add all entities that are managed by this lightened.
         entities: list[LightenerControlledLight] = []
         entity_ids: list[str] = []
+        brightness_curves_by_entity_id: dict[str, dict[str, dict]] = {}
 
         if config_data.get(CONF_ENTITIES) is not None:
             for entity_id, entity_config in config_data[CONF_ENTITIES].items():
                 entity_ids.append(entity_id)
+                brightness_curves_by_entity_id[entity_id] = {
+                    "brightness": dict(entity_config.get("brightness", {}))
+                }
                 entities.append(
                     LightenerControlledLight(entity_id, entity_config, hass=hass)
                 )
@@ -135,11 +139,24 @@ class LightenerLight(LightGroup):
             )
 
         self._entities = entities
+        self._brightness_curves_by_entity_id = brightness_curves_by_entity_id
 
         _LOGGER.debug(
             "Created lightener `%s`",
             config_data[CONF_FRIENDLY_NAME],
         )
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the group attributes plus each controlled light's brightness curve."""
+
+        return {
+            **(super().extra_state_attributes or {}),
+            "controlled_lights": {
+                entity_id: {"brightness": dict(curve["brightness"])}
+                for entity_id, curve in self._brightness_curves_by_entity_id.items()
+            },
+        }
 
     @property
     def color_mode(self) -> str:
