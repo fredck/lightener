@@ -142,45 +142,24 @@ class LightenerLight(LightGroup):
         )
 
     @property
-    def color_mode(self) -> str:
+    def color_mode(self) -> ColorMode | None:
         """Return the color mode of the light."""
-
         if not self.is_on:
             return None
 
-        # If the controlled lights are on/off only, we force the color mode to BRIGHTNESS
-        # since Lightner always support it.
-        if self._attr_color_mode == ColorMode.ONOFF:
-            return ColorMode.BRIGHTNESS
+        supported_modes = self.supported_color_modes
+        if self._attr_color_mode in supported_modes:
+            return self._attr_color_mode
 
-        # The group may calculate the color mode as UNKNOWN if any of the controlled lights is UNKNOWN.
-        # We don't want that, so we force it to BRIGHTNESS.
-        if self._attr_color_mode == ColorMode.UNKNOWN:
-            return ColorMode.BRIGHTNESS
-
-        return self._attr_color_mode
+        # Use a stable supported mode so the group can still report brightness
+        # while no active member reports a usable mode.
+        return min(supported_modes)
 
     @property
-    def supported_color_modes(self) -> set[str] | None:
+    def supported_color_modes(self) -> set[ColorMode]:
         """Flag supported color modes."""
-
         color_modes = super().supported_color_modes or set()
-
-        # We support BRIGHNESS if the controlled lights are not on/off only.
-        color_modes.discard(ColorMode.ONOFF)
-
-        if len(color_modes) == 0:
-            # As a minimum, we support the current color mode, or default to BRIGHTNESS.
-            if (
-                self.color_mode
-                and self.color_mode != ColorMode.UNKNOWN
-                and self.color_mode != ColorMode.ONOFF
-            ):
-                color_modes.add(self.color_mode)
-            else:
-                color_modes.add(ColorMode.BRIGHTNESS)
-
-        return color_modes
+        return (color_modes - {ColorMode.ONOFF}) or {ColorMode.BRIGHTNESS}
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Forward the turn_on command to all controlled lights."""
