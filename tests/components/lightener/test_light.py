@@ -229,7 +229,10 @@ async def test_lightener_light_color_mode_xy(hass: HomeAssistant, create_lighten
     hass.states.async_set(
         entity_id="light.test1",
         new_state="on",
-        attributes={"color_mode": ColorMode.XY},
+        attributes={
+            "color_mode": ColorMode.XY,
+            "supported_color_modes": [ColorMode.XY],
+        },
     )
 
     await lightener.async_update_ha_state()
@@ -276,9 +279,9 @@ async def test_lightener_light_color_mode_onoff(hass: HomeAssistant, create_ligh
 
 
 async def test_lightener_light_color_mode_unknown(
-    hass: HomeAssistant, create_lightener
+    hass: HomeAssistant, create_lightener, caplog
 ):
-    """Test that Lightener keeps its color mode to BRIGHTNESS with a controlled light that has color_mode UNKNOWN."""
+    """Test that Lightener reports a supported color mode with a controlled light that has color_mode UNKNOWN."""
 
     lightener: LightenerLight = await create_lightener(
         config={
@@ -296,17 +299,62 @@ async def test_lightener_light_color_mode_unknown(
     await lightener.async_turn_on(brightness=1)
     await hass.async_block_till_done()
 
-    assert lightener.color_mode == ColorMode.BRIGHTNESS
+    assert lightener.color_mode == ColorMode.COLOR_TEMP
 
     assert (
         hass.states.get("light.test_temp").attributes["color_mode"] == ColorMode.UNKNOWN
     )
+
+    state = hass.states.get(lightener.entity_id)
+    assert state.attributes["color_mode"] == ColorMode.COLOR_TEMP
+    assert state.attributes["brightness"] == 1
+    assert "unsupported color mode" not in caplog.text
 
     # Assert that the color_mode goes to null when the light is turned off
     await lightener.async_turn_off()
     await hass.async_block_till_done()
 
     assert lightener.color_mode is None
+
+
+async def test_lightener_light_color_mode_unknown_mixed_group(
+    hass: HomeAssistant, create_lightener, caplog
+):
+    """Publish a supported mode and brightness when an active member's mode is unknown in a mixed group."""
+    lightener: LightenerLight = await create_lightener(
+        config={
+            "friendly_name": "Test",
+            "entities": {
+                "light.test_onoff": {},
+                "light.test_temp": {"50": "0"},
+            },
+        }
+    )
+
+    hass.states.async_set(
+        "light.test_temp",
+        "off",
+        {"supported_color_modes": [ColorMode.COLOR_TEMP, ColorMode.XY]},
+    )
+    hass.states.async_set(
+        "light.test_onoff",
+        "on",
+        {
+            "color_mode": ColorMode.UNKNOWN,
+            "supported_color_modes": [ColorMode.ONOFF],
+        },
+    )
+    await hass.async_block_till_done()
+
+    state = hass.states.get(lightener.entity_id)
+    assert state.state == "on"
+    assert state.attributes["color_mode"] == ColorMode.COLOR_TEMP
+    assert set(state.attributes["supported_color_modes"]) == {
+        ColorMode.COLOR_TEMP,
+        ColorMode.XY,
+    }
+    assert state.attributes["brightness"] is not None
+    assert "unsupported color mode" not in caplog.text
 
 
 async def test_lightener_light_async_update_group_state(
